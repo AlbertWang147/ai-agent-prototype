@@ -1,0 +1,777 @@
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>智记 Agent · 可交互原型</title>
+<style>
+:root{
+  --bg:#F4F6F9; --surface:#FFFFFF; --surface-2:#FAFBFC;
+  --border:#E4E7EC; --border-strong:#D0D5DD;
+  --ink:#101828; --ink-2:#475467; --ink-3:#98A2B3;
+  --human:#2451B7; --human-bg:#EAF0FF; --human-ink:#1E3A8A;
+  --agent:#7C3AED; --agent-bg:#F3EEFD; --agent-ink:#5B21B6;
+  --ok:#067647; --ok-bg:#ECFDF3;
+  --warn:#B54708; --warn-bg:#FFFAEB;
+  --risk:#B42318; --risk-bg:#FEF3F2;
+  --radius:12px; --radius-sm:8px;
+  --shadow:0 1px 2px rgba(16,24,40,.06),0 1px 3px rgba(16,24,40,.05);
+  --shadow-md:0 4px 12px rgba(16,24,40,.08);
+  --mono:"SF Mono",ui-monospace,"JetBrains Mono",Menlo,Consolas,monospace;
+  --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Microsoft YaHei","Segoe UI",Roboto,sans-serif;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{height:100%}
+body{font-family:var(--sans);background:var(--bg);color:var(--ink);font-size:14px;line-height:1.5;-webkit-font-smoothing:antialiased}
+.num{font-family:var(--mono);font-variant-numeric:tabular-nums}
+button{font-family:inherit;cursor:pointer;border:none;background:none}
+a{color:inherit;text-decoration:none}
+
+/* layout shell */
+.app{display:grid;grid-template-columns:232px 1fr;height:100vh;overflow:hidden}
+.sidebar{background:#0E1220;color:#C7CDDA;display:flex;flex-direction:column;padding:18px 12px;overflow-y:auto}
+.brand{display:flex;align-items:center;gap:10px;padding:6px 8px 18px}
+.brand .logo{width:30px;height:30px;border-radius:8px;background:linear-gradient(135deg,var(--agent),var(--human));display:grid;place-items:center;color:#fff;font-weight:700;font-size:15px}
+.brand b{color:#fff;font-size:15px;letter-spacing:.5px}
+.brand span{font-size:11px;color:#7A82A0;display:block;margin-top:1px}
+.nav-group{font-size:11px;color:#5C647F;text-transform:uppercase;letter-spacing:.8px;padding:14px 10px 6px}
+.nav-item{display:flex;align-items:center;gap:10px;padding:9px 10px;border-radius:8px;color:#C7CDDA;font-size:13.5px;transition:.15s;position:relative}
+.nav-item:hover{background:#1A1F30;color:#fff}
+.nav-item.active{background:#1E243A;color:#fff}
+.nav-item.active::before{content:"";position:absolute;left:-12px;top:8px;bottom:8px;width:3px;border-radius:0 3px 3px 0;background:linear-gradient(var(--agent),var(--human))}
+.nav-item .ic{width:18px;text-align:center;opacity:.9}
+.nav-item .badge{margin-left:auto;background:#E04141;color:#fff;font-size:10.5px;padding:1px 6px;border-radius:20px;font-family:var(--mono)}
+.sidebar-foot{margin-top:auto;padding:12px 10px 4px;border-top:1px solid #1E243A;font-size:11.5px;color:#7A82A0}
+.legend{display:flex;gap:12px;margin-top:8px}
+.legend span{display:flex;align-items:center;gap:5px;font-size:11px}
+.dot{width:9px;height:9px;border-radius:3px;display:inline-block}
+
+/* main */
+.main{overflow-y:auto;display:flex;flex-direction:column}
+.topbar{position:sticky;top:0;z-index:20;background:rgba(255,255,255,.85);backdrop-filter:blur(8px);border-bottom:1px solid var(--border);padding:14px 28px;display:flex;align-items:center;gap:14px}
+.crumb{font-size:12.5px;color:var(--ink-3)}
+.crumb b{color:var(--ink);font-weight:600}
+.topbar h1{font-size:17px;font-weight:650;letter-spacing:-.2px}
+.top-actions{margin-left:auto;display:flex;align-items:center;gap:10px}
+.search{background:var(--surface-2);border:1px solid var(--border);border-radius:8px;padding:7px 12px;font-size:13px;width:200px;color:var(--ink-2)}
+.avatar{width:32px;height:32px;border-radius:50%;background:var(--human-bg);color:var(--human);display:grid;place-items:center;font-weight:600;font-size:13px}
+.page{padding:24px 28px 60px;max-width:1240px;width:100%}
+.view{display:none;animation:fade .25s ease}
+.view.active{display:block}
+@keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+
+/* generic components */
+.row{display:flex;gap:16px}
+.section-title{font-size:15px;font-weight:650;margin:26px 0 12px;display:flex;align-items:center;gap:8px}
+.muted{color:var(--ink-2)}
+.card{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);box-shadow:var(--shadow)}
+.card-pad{padding:18px}
+.grid{display:grid;gap:16px}
+
+/* chips */
+.chip{display:inline-flex;align-items:center;gap:5px;font-size:12px;padding:3px 9px;border-radius:20px;font-weight:600;line-height:1.4}
+.chip .dot{width:7px;height:7px}
+.chip-ok{background:var(--ok-bg);color:var(--ok)}
+.chip-warn{background:var(--warn-bg);color:var(--warn)}
+.chip-risk{background:var(--risk-bg);color:var(--risk)}
+.chip-agent{background:var(--agent-bg);color:var(--agent-ink)}
+.chip-human{background:var(--human-bg);color:var(--human-ink)}
+.chip-plain{background:#F2F4F7;color:var(--ink-2)}
+.conf{font-family:var(--mono);font-weight:700}
+
+/* buttons */
+.btn{display:inline-flex;align-items:center;gap:6px;padding:8px 14px;border-radius:8px;font-size:13px;font-weight:600;border:1px solid var(--border-strong);background:#fff;color:var(--ink);transition:.15s}
+.btn:hover{background:var(--surface-2);border-color:var(--ink-3)}
+.btn-primary{background:var(--human);color:#fff;border-color:var(--human)}
+.btn-primary:hover{background:#1D449E;border-color:#1D449E}
+.btn-agent{background:var(--agent);color:#fff;border-color:var(--agent)}
+.btn-agent:hover{background:#6A2AD4}
+.btn-ghost{border-color:transparent;background:transparent;color:var(--ink-2)}
+.btn-ghost:hover{background:var(--surface-2)}
+.btn-sm{padding:5px 10px;font-size:12px}
+.btn-danger{color:var(--risk);border-color:#F3C4C0}
+.btn-danger:hover{background:var(--risk-bg)}
+
+/* stat cards */
+.stats{display:grid;grid-template-columns:repeat(4,1fr);gap:14px;margin-bottom:8px}
+.stat{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px 18px;box-shadow:var(--shadow)}
+.stat .k{font-size:12.5px;color:var(--ink-2)}
+.stat .v{font-size:26px;font-weight:700;margin-top:6px;font-family:var(--mono)}
+.stat .s{font-size:11.5px;margin-top:4px}
+.up{color:var(--ok)} .down{color:var(--risk)}
+
+/* account set cards */
+.acct-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:16px}
+.acct{background:var(--surface);border:1px solid var(--border);border-radius:var(--radius);padding:16px;box-shadow:var(--shadow);cursor:pointer;transition:.15s}
+.acct:hover{box-shadow:var(--shadow-md);transform:translateY(-2px);border-color:var(--border-strong)}
+.acct-head{display:flex;align-items:center;gap:10px}
+.acct-ico{width:38px;height:38px;border-radius:9px;display:grid;place-items:center;font-weight:700;color:#fff;font-size:15px}
+.acct h3{font-size:14.5px;font-weight:650}
+.acct .sub{font-size:11.5px;color:var(--ink-3)}
+.acct-meta{display:flex;gap:18px;margin-top:14px;padding-top:14px;border-top:1px dashed var(--border)}
+.acct-meta div{font-size:11.5px;color:var(--ink-2)}
+.acct-meta b{display:block;font-size:16px;color:var(--ink);font-family:var(--mono);margin-top:2px}
+.prog{height:6px;background:#EEF1F5;border-radius:6px;margin-top:12px;overflow:hidden}
+.prog i{display:block;height:100%;border-radius:6px;background:linear-gradient(90deg,var(--agent),var(--human))}
+
+/* tables */
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;font-size:11.5px;color:var(--ink-2);font-weight:600;padding:10px 12px;background:var(--surface-2);border-bottom:1px solid var(--border);text-transform:uppercase;letter-spacing:.3px}
+td{padding:12px;border-bottom:1px solid var(--border);vertical-align:middle}
+tr:last-child td{border-bottom:none}
+tbody tr:hover{background:var(--surface-2)}
+.tbl-wrap{border:1px solid var(--border);border-radius:var(--radius);overflow:hidden;background:#fff;box-shadow:var(--shadow)}
+.tbl-head{display:flex;align-items:center;padding:14px 16px;border-bottom:1px solid var(--border)}
+.tbl-head h3{font-size:14px;font-weight:650}
+.acct-tag{font-size:11px;color:var(--ink-2);background:var(--surface-2);border:1px solid var(--border);padding:2px 8px;border-radius:6px;margin-left:8px}
+
+/* agent execution */
+.exec{display:grid;grid-template-columns:300px 1fr 260px;gap:16px;align-items:start}
+.plan-step{display:flex;gap:12px;padding:12px 0;position:relative;cursor:pointer}
+.plan-step:hover .pl-title{color:var(--human)}
+.plan-line{position:absolute;left:11px;top:30px;bottom:-6px;width:2px;background:var(--border)}
+.plan-step:last-child .plan-line{display:none}
+.pl-node{width:24px;height:24px;border-radius:50%;display:grid;place-items:center;font-size:12px;flex-shrink:0;z-index:1;border:2px solid #fff}
+.pl-done{background:var(--agent-bg);color:var(--agent)}
+.pl-run{background:var(--agent);color:#fff;animation:pulse 1.6s infinite}
+.pl-wait{background:#F2F4F7;color:var(--ink-3)}
+@keyframes pulse{0%,100%{box-shadow:0 0 0 0 rgba(124,58,237,.4)}50%{box-shadow:0 0 0 6px rgba(124,58,237,0)}}
+.pl-title{font-size:13.5px;font-weight:600}
+.pl-desc{font-size:11.5px;color:var(--ink-3);margin-top:2px}
+.tool-log{display:flex;flex-direction:column;gap:2px}
+.log-line{display:flex;gap:10px;padding:9px 12px;border-radius:8px;font-size:12.5px;align-items:baseline}
+.log-line:hover{background:var(--surface-2)}
+.log-t{font-family:var(--mono);font-size:11px;color:var(--ink-3);flex-shrink:0;width:52px}
+.log-tag{font-size:10.5px;font-weight:700;padding:1px 6px;border-radius:5px;flex-shrink:0}
+.tag-tool{background:var(--agent-bg);color:var(--agent-ink)}
+.tag-ok{background:var(--ok-bg);color:var(--ok)}
+.tag-flag{background:var(--warn-bg);color:var(--warn)}
+
+/* evidence panel */
+.evi{background:var(--surface-2);border:1px solid var(--border);border-radius:10px;padding:14px}
+.evi h4{font-size:12px;color:var(--ink-2);text-transform:uppercase;letter-spacing:.4px;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.evi-row{display:flex;justify-content:space-between;padding:5px 0;font-size:12.5px;border-bottom:1px dashed var(--border)}
+.evi-row:last-child{border:none}
+.evi-row .l{color:var(--ink-2)}
+.evi-doc{background:#fff;border:1px solid var(--border);border-radius:8px;padding:10px;margin-top:10px;font-size:12px}
+.evi-doc .df{display:flex;justify-content:space-between;padding:3px 0}
+
+/* voucher */
+.voucher{border:1px solid var(--border);border-radius:10px;overflow:hidden}
+.voucher table td{padding:11px 14px}
+.dr{color:var(--risk);font-weight:600}
+.cr{color:var(--human);font-weight:600}
+.v-total{background:var(--surface-2);font-weight:700}
+
+/* matching */
+.match-wrap{display:grid;grid-template-columns:1fr 60px 1fr;gap:0;align-items:center}
+.match-col h4{font-size:12px;color:var(--ink-2);margin-bottom:10px;text-transform:uppercase;letter-spacing:.4px}
+.mcard{border:1px solid var(--border);border-radius:9px;padding:11px 13px;margin-bottom:10px;background:#fff;font-size:12.5px}
+.mcard.matched{border-color:#BEE3D0}
+.mcard.conflict{border-color:#F3C4C0;background:var(--risk-bg)}
+.mcard .mt{font-weight:600;margin-bottom:3px}
+.mcard .mm{color:var(--ink-3);font-size:11.5px}
+.match-mid{display:flex;flex-direction:column;align-items:center;gap:4px;color:var(--ok)}
+.match-mid.bad{color:var(--risk)}
+.link-ico{font-size:18px}
+
+/* exception queue */
+.exc-cat{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:18px}
+.exc-c{border:1px solid var(--border);border-radius:10px;padding:14px;background:#fff;cursor:pointer;transition:.15s;box-shadow:var(--shadow)}
+.exc-c:hover{border-color:var(--risk);box-shadow:var(--shadow-md)}
+.exc-c .n{font-size:22px;font-weight:700;font-family:var(--mono)}
+.exc-c .t{font-size:12.5px;color:var(--ink-2);margin-top:2px}
+.exc-item{border:1px solid var(--border);border-radius:10px;padding:14px 16px;margin-bottom:12px;background:#fff;box-shadow:var(--shadow)}
+.exc-item.rk{border-left:3px solid var(--risk)}
+.exc-item.wn{border-left:3px solid var(--warn)}
+
+/* batch */
+.batch-bar{position:sticky;bottom:0;background:var(--human);color:#fff;border-radius:10px;padding:12px 18px;display:flex;align-items:center;gap:14px;box-shadow:var(--shadow-md);margin-top:14px}
+.batch-bar b{font-family:var(--mono)}
+.chk{width:16px;height:16px;accent-color:var(--human);cursor:pointer}
+
+/* timeline / log */
+.tl{position:relative;padding-left:26px}
+.tl::before{content:"";position:absolute;left:8px;top:4px;bottom:4px;width:2px;background:var(--border)}
+.tl-item{position:relative;padding:10px 0}
+.tl-dot{position:absolute;left:-24px;top:14px;width:14px;height:14px;border-radius:50%;border:3px solid #fff}
+.tl-agent{background:var(--agent)}
+.tl-human{background:var(--human)}
+.tl-sys{background:var(--ink-3)}
+.tl-item .tt{font-size:11px;color:var(--ink-3);font-family:var(--mono)}
+.tl-item .tc{font-size:13px;margin-top:2px}
+.tl-item .tc b{font-weight:650}
+
+/* callout */
+.callout{border-radius:10px;padding:13px 15px;font-size:13px;display:flex;gap:10px;align-items:flex-start}
+.callout.agent{background:var(--agent-bg);color:var(--agent-ink)}
+.callout.risk{background:var(--risk-bg);color:var(--risk)}
+.callout.info{background:var(--human-bg);color:var(--human-ink)}
+.callout .ci{font-size:16px;flex-shrink:0}
+
+/* toast */
+.toast{position:fixed;bottom:28px;left:50%;transform:translateX(-50%) translateY(80px);background:var(--ink);color:#fff;padding:12px 20px;border-radius:10px;font-size:13px;box-shadow:var(--shadow-md);opacity:0;transition:.3s;z-index:100;display:flex;align-items:center;gap:8px}
+.toast.show{opacity:1;transform:translateX(-50%) translateY(0)}
+
+.pill-tabs{display:flex;gap:6px;margin-bottom:16px}
+.pill{padding:6px 14px;border-radius:8px;font-size:13px;font-weight:600;color:var(--ink-2);cursor:pointer;border:1px solid transparent}
+.pill.active{background:#fff;color:var(--ink);border-color:var(--border);box-shadow:var(--shadow)}
+
+@media(max-width:1100px){.exec{grid-template-columns:1fr}.acct-grid,.stats,.exc-cat{grid-template-columns:1fr 1fr}}
+@media(max-width:760px){.app{grid-template-columns:1fr}.sidebar{display:none}.stats,.acct-grid,.exc-cat{grid-template-columns:1fr}.exec{grid-template-columns:1fr}}
+</style>
+
+<div class="app">
+  <!-- SIDEBAR -->
+  <aside class="sidebar">
+    <div class="brand">
+      <div class="logo">智</div>
+      <div><b>智记 Agent</b><span>财务外包 · 记账协同</span></div>
+    </div>
+    <div class="nav-group">工作区</div>
+    <a class="nav-item active" data-view="workbench"><span class="ic">▦</span>账套工作台</a>
+    <a class="nav-item" data-view="task"><span class="ic">◈</span>记账任务</a>
+    <a class="nav-item" data-view="exec"><span class="ic">✦</span>Agent 执行</a>
+    <div class="nav-group">处理与审核</div>
+    <a class="nav-item" data-view="match"><span class="ic">⇄</span>识别与匹配</a>
+    <a class="nav-item" data-view="voucher"><span class="ic">▤</span>凭证草稿</a>
+    <a class="nav-item" data-view="exception"><span class="ic">⚠</span>异常队列<span class="badge">4</span></a>
+    <a class="nav-item" data-view="batch"><span class="ic">☑</span>批量审核<span class="badge">7</span></a>
+    <div class="nav-group">追溯</div>
+    <a class="nav-item" data-view="log"><span class="ic">◷</span>结果与日志</a>
+    <div class="sidebar-foot">
+      图例
+      <div class="legend">
+        <span><i class="dot" style="background:var(--agent)"></i>Agent 自动</span>
+        <span><i class="dot" style="background:var(--human)"></i>人工操作</span>
+      </div>
+    </div>
+  </aside>
+
+  <!-- MAIN -->
+  <main class="main">
+    <div class="topbar">
+      <div>
+        <div class="crumb" id="crumb"><b>账套工作台</b></div>
+        <h1 id="pageTitle">账套工作台</h1>
+      </div>
+      <div class="top-actions">
+        <input class="search" placeholder="搜索客户 / 账套 / 凭证号">
+        <div class="avatar">李</div>
+      </div>
+    </div>
+    <div class="page" id="page"><!-- views injected --></div>
+  </main>
+</div>
+<div class="toast" id="toast"></div>
+
+<script>
+/* ============ VIEW CONTENT ============ */
+const V = {};
+
+/* ---------- 1. 账套工作台 ---------- */
+V.workbench = `
+<div class="stats">
+  <div class="stat"><div class="k">我服务的账套</div><div class="v">28</div><div class="s muted">本月 24 个有资料待处理</div></div>
+  <div class="stat"><div class="k">Agent 已生成凭证草稿</div><div class="v" style="color:var(--agent)">312</div><div class="s up">▲ 自动通过率 74%</div></div>
+  <div class="stat"><div class="k">待我审核</div><div class="v" style="color:var(--human)">23</div><div class="s muted">7 张待确认 · 16 张待核对</div></div>
+  <div class="stat"><div class="k">异常项</div><div class="v" style="color:var(--risk)">8</div><div class="s down">需人工处理</div></div>
+</div>
+
+<div class="section-title">账套总览 <span class="chip chip-plain">多客户 · 多账套</span>
+  <button class="btn btn-primary btn-sm" style="margin-left:auto" onclick="go('task')">+ 新建记账任务</button>
+</div>
+
+<div class="acct-grid">
+  <div class="acct" onclick="go('exec')">
+    <div class="acct-head"><div class="acct-ico" style="background:#7C3AED">星</div>
+      <div><h3>星辰科技有限公司</h3><div class="sub">2025年6月 · 一般纳税人</div></div>
+      <span class="chip chip-warn" style="margin-left:auto"><i class="dot" style="background:var(--warn)"></i>有异常</span>
+    </div>
+    <div class="prog"><i style="width:82%"></i></div>
+    <div class="acct-meta">
+      <div>本期资料<b>96</b></div><div>凭证草稿<b>42</b></div>
+      <div style="color:var(--warn)">待审<b>7</b></div><div style="color:var(--risk)">异常<b>4</b></div>
+    </div>
+  </div>
+  <div class="acct" onclick="go('batch')">
+    <div class="acct-head"><div class="acct-ico" style="background:#2451B7">云</div>
+      <div><h3>云图设计工作室</h3><div class="sub">2025年6月 · 小规模</div></div>
+      <span class="chip chip-human" style="margin-left:auto"><i class="dot" style="background:var(--human)"></i>待确认</span>
+    </div>
+    <div class="prog"><i style="width:95%"></i></div>
+    <div class="acct-meta">
+      <div>本期资料<b>34</b></div><div>凭证草稿<b>18</b></div>
+      <div style="color:var(--human)">待审<b>12</b></div><div>异常<b>0</b></div>
+    </div>
+  </div>
+  <div class="acct" onclick="go('log')">
+    <div class="acct-head"><div class="acct-ico" style="background:#067647">恒</div>
+      <div><h3>恒基贸易有限公司</h3><div class="sub">2025年6月 · 一般纳税人</div></div>
+      <span class="chip chip-ok" style="margin-left:auto"><i class="dot" style="background:var(--ok)"></i>已完成</span>
+    </div>
+    <div class="prog"><i style="width:100%"></i></div>
+    <div class="acct-meta">
+      <div>本期资料<b>128</b></div><div>凭证入账<b>67</b></div>
+      <div>待审<b>0</b></div><div>异常<b>0</b></div>
+    </div>
+  </div>
+  <div class="acct" onclick="go('task')">
+    <div class="acct-head"><div class="acct-ico" style="background:#B54708">微</div>
+      <div><h3>微光教育咨询</h3><div class="sub">2025年6月 · 小规模</div></div>
+      <span class="chip chip-plain" style="margin-left:auto">未开始</span>
+    </div>
+    <div class="prog"><i style="width:6%"></i></div>
+    <div class="acct-meta">
+      <div>本期资料<b>21</b></div><div>凭证草稿<b>0</b></div>
+      <div>待审<b>0</b></div><div>异常<b>0</b></div>
+    </div>
+  </div>
+  <div class="acct" onclick="go('exec')">
+    <div class="acct-head"><div class="acct-ico" style="background:#0E7490">澜</div>
+      <div><h3>澜海供应链</h3><div class="sub">2025年6月 · 一般纳税人</div></div>
+      <span class="chip chip-agent" style="margin-left:auto"><i class="dot" style="background:var(--agent)"></i>处理中</span>
+    </div>
+    <div class="prog"><i style="width:48%"></i></div>
+    <div class="acct-meta">
+      <div>本期资料<b>73</b></div><div>凭证草稿<b>19</b></div>
+      <div>待审<b>3</b></div><div>异常<b>1</b></div>
+    </div>
+  </div>
+  <div class="acct" onclick="go('batch')">
+    <div class="acct-head"><div class="acct-ico" style="background:#9333EA">初</div>
+      <div><h3>初念文化传媒</h3><div class="sub">2025年6月 · 小规模</div></div>
+      <span class="chip chip-human" style="margin-left:auto"><i class="dot" style="background:var(--human)"></i>待确认</span>
+    </div>
+    <div class="prog"><i style="width:90%"></i></div>
+    <div class="acct-meta">
+      <div>本期资料<b>45</b></div><div>凭证草稿<b>26</b></div>
+      <div style="color:var(--human)">待审<b>4</b></div><div>异常<b>0</b></div>
+    </div>
+  </div>
+</div>`;
+
+/* ---------- 2. 记账任务 ---------- */
+V.task = `
+<div class="callout info" style="margin-bottom:18px"><span class="ci">◈</span>
+  <div>发起一次记账任务只需三步：<b>选账套 → 选期间 → 确认资料来源</b>。可对多个账套一次性批量发起当期任务。</div></div>
+
+<div class="row" style="align-items:stretch">
+  <div class="card card-pad" style="flex:1.4">
+    <div class="section-title" style="margin-top:0">新建记账任务</div>
+    <div style="display:flex;flex-direction:column;gap:16px">
+      <div>
+        <div class="muted" style="font-size:12px;margin-bottom:6px">① 选择账套（可多选批量）</div>
+        <div style="display:flex;gap:8px;flex-wrap:wrap">
+          <span class="chip chip-human" style="padding:6px 12px">✓ 星辰科技</span>
+          <span class="chip chip-plain" style="padding:6px 12px">云图设计</span>
+          <span class="chip chip-plain" style="padding:6px 12px">微光教育</span>
+          <span class="chip chip-plain" style="padding:6px 12px">+ 更多</span>
+        </div>
+      </div>
+      <div>
+        <div class="muted" style="font-size:12px;margin-bottom:6px">② 记账期间</div>
+        <div style="display:flex;gap:8px">
+          <span class="chip chip-human" style="padding:6px 12px">2025年6月</span>
+          <span class="chip chip-plain" style="padding:6px 12px">2025年5月</span>
+          <span class="chip chip-plain" style="padding:6px 12px">自定义</span>
+        </div>
+      </div>
+      <div>
+        <div class="muted" style="font-size:12px;margin-bottom:6px">③ 资料来源</div>
+        <div class="evi-doc" style="margin-top:0">
+          <div class="df"><span>已上传发票</span><b class="num">46 张</b></div>
+          <div class="df"><span>银行流水</span><b class="num">38 笔</b></div>
+          <div class="df"><span>费用单据</span><b class="num">12 张</b></div>
+          <div class="df" style="color:var(--ink-3)"><span>微信/邮箱待归集</span><b class="num">自动拉取</b></div>
+        </div>
+      </div>
+      <button class="btn btn-agent" onclick="go('exec');toast('已启动 Agent · 正在拆解任务步骤')">✦ 启动 Agent 处理</button>
+    </div>
+  </div>
+
+  <div class="card card-pad" style="flex:1">
+    <div class="section-title" style="margin-top:0">进行中 / 历史任务</div>
+    <div style="display:flex;flex-direction:column;gap:10px">
+      <div class="exc-item" style="margin:0;cursor:pointer" onclick="go('exec')">
+        <div style="display:flex;align-items:center;gap:8px"><b>星辰科技 · 6月</b><span class="chip chip-agent" style="margin-left:auto">处理中</span></div>
+        <div class="muted" style="font-size:12px;margin-top:6px">进度 82% · 42 张草稿 · 4 项异常</div>
+      </div>
+      <div class="exc-item" style="margin:0;cursor:pointer" onclick="go('batch')">
+        <div style="display:flex;align-items:center;gap:8px"><b>云图设计 · 6月</b><span class="chip chip-human" style="margin-left:auto">待确认</span></div>
+        <div class="muted" style="font-size:12px;margin-top:6px">进度 95% · 12 张待你确认</div>
+      </div>
+      <div class="exc-item" style="margin:0;cursor:pointer" onclick="go('log')">
+        <div style="display:flex;align-items:center;gap:8px"><b>恒基贸易 · 6月</b><span class="chip chip-ok" style="margin-left:auto">已完成</span></div>
+        <div class="muted" style="font-size:12px;margin-top:6px">67 张已入账 · 耗时 22 分钟</div>
+      </div>
+    </div>
+  </div>
+</div>`;
+
+/* ---------- 3. Agent 执行 ---------- */
+V.exec = `
+<div class="row" style="align-items:center;margin-bottom:16px">
+  <div><h2 style="font-size:16px;font-weight:650">星辰科技 · 2025年6月 记账任务<span class="acct-tag">账套 #A-1042</span></h2>
+    <div class="muted" style="font-size:12px;margin-top:3px">Agent 正在执行 · 已用时 3 分 12 秒</div></div>
+  <div style="margin-left:auto;display:flex;gap:8px">
+    <button class="btn btn-sm" onclick="toast('已暂停 · 你可随时接管任一步骤')">⏸ 暂停</button>
+    <button class="btn btn-sm btn-primary" onclick="go('batch')">查看结果</button>
+  </div>
+</div>
+
+<div class="exec">
+  <!-- Plan -->
+  <div class="card card-pad">
+    <div class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:6px">执行计划 · Plan</div>
+    <div>
+      <div class="plan-step" onclick="go('match')"><div class="plan-line"></div><div class="pl-node pl-done">✓</div>
+        <div><div class="pl-title">归集资料</div><div class="pl-desc">96 项 · 微信/邮箱/上传</div></div></div>
+      <div class="plan-step" onclick="go('match')"><div class="plan-line"></div><div class="pl-node pl-done">✓</div>
+        <div><div class="pl-title">解析 & 结构化</div><div class="pl-desc">发票 46 · 流水 38 · 单据 12</div></div></div>
+      <div class="plan-step"><div class="plan-line"></div><div class="pl-node pl-done">✓</div>
+        <div><div class="pl-title">查重</div><div class="pl-desc">发现 1 项重复发票</div></div></div>
+      <div class="plan-step" onclick="go('match')"><div class="plan-line"></div><div class="pl-node pl-done">✓</div>
+        <div><div class="pl-title">单据 ↔ 流水匹配</div><div class="pl-desc">匹配 34 对 · 4 项待定</div></div></div>
+      <div class="plan-step" onclick="go('voucher')"><div class="plan-line"></div><div class="pl-node pl-done">✓</div>
+        <div><div class="pl-title">科目推荐 & 凭证草稿</div><div class="pl-desc">生成 42 张（含依据/置信度）</div></div></div>
+      <div class="plan-step" onclick="go('exception')"><div class="plan-line"></div><div class="pl-node pl-done">✓</div>
+        <div><div class="pl-title">置信度分级路由</div><div class="pl-desc">自动 31 · 待审 7 · 异常 4</div></div></div>
+      <div class="plan-step" onclick="go('batch')"><div class="pl-node pl-run">●</div>
+        <div><div class="pl-title" style="color:var(--agent)">汇总待办 & 请求确认</div><div class="pl-desc">正在整理待人工队列…</div></div></div>
+    </div>
+  </div>
+
+  <!-- Tool log -->
+  <div class="card card-pad">
+    <div class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:10px">工具调用实时流 · Tool Calls</div>
+    <div class="tool-log">
+      <div class="log-line"><span class="log-t">00:12</span><span class="log-tag tag-tool">OCR</span><span>识别 46 张发票关键字段（号码/金额/税率/购销方）</span></div>
+      <div class="log-line"><span class="log-t">00:41</span><span class="log-tag tag-tool">流水解析</span><span>结构化 38 笔银行流水（日期/方向/对方/摘要）</span></div>
+      <div class="log-line"><span class="log-t">01:03</span><span class="log-tag tag-flag">查重</span><span>发票 <b>No.03312</b> 与已入账资料重复 → 已标记</span></div>
+      <div class="log-line"><span class="log-t">01:28</span><span class="log-tag tag-tool">匹配引擎</span><span>按 金额→日期→对方→摘要 打分，匹配 34 对</span></div>
+      <div class="log-line"><span class="log-t">01:55</span><span class="log-tag tag-flag">匹配</span><span>发票 ¥10,000 vs 流水 ¥9,000 <b>金额冲突</b> → 强制人工</span></div>
+      <div class="log-line"><span class="log-t">02:19</span><span class="log-tag tag-tool">科目推荐</span><span>规则库 + 历史凭证 + 模型，输出候选科目 + 依据</span></div>
+      <div class="log-line"><span class="log-t">02:20</span><span class="log-tag tag-flag">升级</span><span>收款 <b>¥520,000</b> 无发票/说明 → 大额+缺资料，挂起并生成客户问询</span></div>
+      <div class="log-line"><span class="log-t">02:47</span><span class="log-tag tag-tool">凭证生成</span><span>组装 42 张借贷分录，全部通过借贷平衡校验</span></div>
+      <div class="log-line"><span class="log-t">03:05</span><span class="log-tag tag-ok">路由完成</span><span>🟢自动 31 · 🟡待审 7 · 🔴异常 4</span></div>
+    </div>
+  </div>
+
+  <!-- Result summary -->
+  <div style="display:flex;flex-direction:column;gap:12px">
+    <div class="card card-pad">
+      <div class="muted" style="font-size:11.5px;text-transform:uppercase;letter-spacing:.4px;margin-bottom:10px">本次产出</div>
+      <div class="evi-row"><span class="l">凭证草稿</span><b class="num">42 张</b></div>
+      <div class="evi-row"><span class="l">🟢 高置信自动</span><b class="num" style="color:var(--ok)">31</b></div>
+      <div class="evi-row"><span class="l">🟡 待人工核对</span><b class="num" style="color:var(--warn)">7</b></div>
+      <div class="evi-row"><span class="l">🔴 强制人工审核</span><b class="num" style="color:var(--risk)">4</b></div>
+    </div>
+    <div class="callout agent"><span class="ci">✦</span>
+      <div>我已完成可自动化部分。<b>4 项异常</b>和 <b>7 项待核对</b>需要你确认，其余 31 张待你一键确认后入账。</div></div>
+    <button class="btn btn-primary" onclick="go('exception')">处理 4 项异常 →</button>
+    <button class="btn btn-agent" onclick="go('batch')">批量确认 31 张 →</button>
+  </div>
+</div>`;
+
+/* ---------- 4. 识别与匹配 ---------- */
+V.match = `
+<div class="pill-tabs">
+  <div class="pill active">发票 ↔ 流水匹配</div>
+  <div class="pill" onclick="toast('切换视图：费用单据识别')">费用单据识别</div>
+  <div class="pill" onclick="toast('切换视图：查重结果')">查重结果 (1)</div>
+</div>
+
+<div class="callout info" style="margin-bottom:16px"><span class="ci">⇄</span>
+  <div>匹配引擎按 <b>金额 → 日期 → 对方主体 → 摘要语义</b> 多维打分。绿色=高置信自动匹配，红色=金额冲突（强制人工）。</div></div>
+
+<div class="card card-pad">
+  <div class="match-wrap">
+    <div class="match-col">
+      <h4>发票 / 单据</h4>
+      <div class="mcard matched"><div class="mt">销项发票 No.20615 · ¥53,000</div><div class="mm">软件服务费 · 税率6% · 购方：明道信息</div></div>
+      <div class="mcard matched"><div class="mt">进项发票 No.88102 · ¥11,300</div><div class="mm">笔记本电脑×2 · 税率13% · 联想（北京）</div></div>
+      <div class="mcard conflict"><div class="mt">进项发票 No.77420 · ¥10,000</div><div class="mm">办公家具 · 税率13% · 宜家家居</div></div>
+      <div class="mcard" style="border-color:var(--warn);background:var(--warn-bg)"><div class="mt">费用单据 · 餐饮 ¥800</div><div class="mm">6/18 · 无对应银行流水</div></div>
+    </div>
+    <div style="display:flex;flex-direction:column;gap:34px;padding-top:36px;align-items:center">
+      <div class="match-mid"><span class="link-ico">⇄</span><span class="conf" style="font-size:11px">96%</span></div>
+      <div class="match-mid"><span class="link-ico">⇄</span><span class="conf" style="font-size:11px">92%</span></div>
+      <div class="match-mid bad"><span class="link-ico">✕</span><span class="conf" style="font-size:11px">冲突</span></div>
+      <div class="match-mid bad"><span class="link-ico">?</span><span class="conf" style="font-size:11px">缺</span></div>
+    </div>
+    <div class="match-col">
+      <h4>银行流水</h4>
+      <div class="mcard matched"><div class="mt">6/15 收款 · ¥53,000</div><div class="mm">对方：明道信息 · 摘要：软件款</div></div>
+      <div class="mcard matched"><div class="mt">6/20 付款 · ¥11,300</div><div class="mm">对方：联想（北京） · 摘要：设备采购</div></div>
+      <div class="mcard conflict"><div class="mt">6/22 付款 · <b>¥9,000</b></div><div class="mm">对方：宜家家居 · 与发票差 ¥1,000</div></div>
+      <div class="mcard" style="border-color:var(--border);color:var(--ink-3)"><div class="mt" style="color:var(--ink-3)">（无匹配流水）</div><div class="mm">可能为现金支付，待核实</div></div>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;margin-top:18px;padding-top:16px;border-top:1px solid var(--border)">
+    <button class="btn btn-primary btn-sm" onclick="go('voucher')">查看已匹配凭证草稿 →</button>
+    <button class="btn btn-sm btn-danger" onclick="go('exception')">处理 2 项冲突/缺失 →</button>
+  </div>
+</div>`;
+
+/* ---------- 5. 凭证草稿 ---------- */
+V.voucher = `
+<div class="row" style="gap:16px;align-items:start">
+  <div style="flex:1.5">
+    <div class="section-title" style="margin-top:0">凭证草稿 · 记-0207
+      <span class="acct-tag">星辰科技</span>
+      <span class="chip chip-agent" style="margin-left:auto"><i class="dot" style="background:var(--agent)"></i>Agent 生成</span>
+    </div>
+    <div class="voucher">
+      <table>
+        <thead><tr><th>摘要</th><th>会计科目</th><th style="text-align:right">借方</th><th style="text-align:right">贷方</th></tr></thead>
+        <tbody>
+          <tr><td>收到软件服务款</td><td>银行存款</td><td class="num dr" style="text-align:right">53,000.00</td><td style="text-align:right">—</td></tr>
+          <tr><td>确认收入</td><td>主营业务收入</td><td style="text-align:right">—</td><td class="num cr" style="text-align:right">50,000.00</td></tr>
+          <tr><td>销项税额</td><td>应交税费—应交增值税（销项税额）</td><td style="text-align:right">—</td><td class="num cr" style="text-align:right">3,000.00</td></tr>
+          <tr class="v-total"><td colspan="2">借贷合计 · 已校验平衡 ✓</td><td class="num" style="text-align:right">53,000.00</td><td class="num" style="text-align:right">53,000.00</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <div class="callout agent" style="margin-top:16px"><span class="ci">✦</span>
+      <div><b>Agent 判断依据：</b>发票品名「软件服务费」+ 收款流水金额与发票一致（¥53,000）+ 该客户历史 8 笔同类业务均计入「主营业务收入」，税率 6% 反算不含税额 50,000、销项税 3,000。</div></div>
+
+    <div style="display:flex;gap:8px;margin-top:16px">
+      <button class="btn btn-primary" onclick="toast('已确认并入账 · 已记录操作')">✓ 确认入账</button>
+      <button class="btn" onclick="toast('进入修改 · 修改将留痕并反馈 Agent')">✎ 修改</button>
+      <button class="btn btn-danger" onclick="toast('已驳回 · 请填写驳回理由')">✕ 驳回</button>
+    </div>
+
+    <div class="section-title">⚠ 需人工判断的草稿（中置信）</div>
+    <div class="card card-pad" style="border-left:3px solid var(--warn)">
+      <div style="display:flex;align-items:center;gap:8px"><b>记-0208 · 采购笔记本电脑 ¥11,300</b>
+        <span class="chip chip-warn" style="margin-left:auto">置信度 <span class="conf">74%</span></span></div>
+      <div class="callout agent" style="margin-top:12px"><span class="ci">✦</span>
+        <div>该笔单价较高、可长期使用，<b>科目存在两种合理处理</b>，需你判断业务实质：</div></div>
+      <div style="display:flex;gap:10px;margin-top:12px">
+        <div class="evi-doc" style="flex:1;margin:0;cursor:pointer;border:1.5px solid var(--human)" onclick="toast('已选择：计入固定资产')">
+          <b>候选 A · 固定资产</b>
+          <div class="df" style="margin-top:6px"><span>借 固定资产</span><span class="num">10,000</span></div>
+          <div class="df"><span>借 进项税额</span><span class="num">1,300</span></div>
+          <div class="df"><span>贷 银行存款</span><span class="num">11,300</span></div>
+          <div class="muted" style="font-size:11px;margin-top:6px">适用：作为长期资产分期折旧</div>
+        </div>
+        <div class="evi-doc" style="flex:1;margin:0;cursor:pointer" onclick="toast('已选择：计入管理费用')">
+          <b>候选 B · 管理费用</b>
+          <div class="df" style="margin-top:6px"><span>借 管理费用—办公费</span><span class="num">10,000</span></div>
+          <div class="df"><span>借 进项税额</span><span class="num">1,300</span></div>
+          <div class="df"><span>贷 银行存款</span><span class="num">11,300</span></div>
+          <div class="muted" style="font-size:11px;margin-top:6px">适用：金额未达资产标准一次性列支</div>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Evidence panel -->
+  <div style="flex:1;position:sticky;top:80px">
+    <div class="evi">
+      <h4>◷ 证据链 · 记-0207</h4>
+      <div class="evi-doc" style="margin-top:0">
+        <div style="font-weight:600;margin-bottom:6px">① 原始资料</div>
+        <div class="df"><span>发票号</span><span class="num">No.20615</span></div>
+        <div class="df"><span>价税合计</span><span class="num">¥53,000</span></div>
+        <div class="df"><span>税率</span><span class="num">6%</span></div>
+        <div class="df"><span>购买方</span><span>明道信息</span></div>
+        <div class="df"><span>关联流水</span><span class="num">6/15 收款</span></div>
+      </div>
+      <div class="evi-doc">
+        <div style="font-weight:600;margin-bottom:6px">② Agent 推荐</div>
+        <div class="df"><span>科目</span><span>主营业务收入</span></div>
+        <div class="df"><span>置信度</span><span class="conf" style="color:var(--ok)">96%</span></div>
+        <div class="df"><span>风险规则</span><span style="color:var(--ok)">未触发</span></div>
+      </div>
+      <div class="evi-doc">
+        <div style="font-weight:600;margin-bottom:6px">③ 依据来源</div>
+        <div style="font-size:12px;color:var(--ink-2)">· 发票品名匹配<br>· 发票=流水金额一致<br>· 客户历史 8 笔同类一致<br>· 借贷平衡校验通过</div>
+      </div>
+      <div class="callout info" style="margin-top:12px;font-size:12px"><span class="ci">◷</span>
+        <div>每条凭证都可反查：Agent 看到了什么、依据什么、是否被人工修改。</div></div>
+    </div>
+  </div>
+</div>`;
+
+/* ---------- 6. 异常队列 ---------- */
+V.exception = `
+<div class="section-title" style="margin-top:0">待人工处理队列 <span class="chip chip-risk">星辰科技 · 6月 · 4 项</span></div>
+<div class="exc-cat">
+  <div class="exc-c" style="border-left:3px solid var(--risk)"><div class="n" style="color:var(--risk)">1</div><div class="t">大额 + 资料缺失</div></div>
+  <div class="exc-c" style="border-left:3px solid var(--risk)"><div class="n" style="color:var(--risk)">1</div><div class="t">金额冲突</div></div>
+  <div class="exc-c" style="border-left:3px solid var(--warn)"><div class="n" style="color:var(--warn)">1</div><div class="t">匹配失败（缺流水）</div></div>
+  <div class="exc-c" style="border-left:3px solid var(--warn)"><div class="n" style="color:var(--warn)">1</div><div class="t">重复资料</div></div>
+</div>
+
+<div class="exc-item rk">
+  <div style="display:flex;align-items:center;gap:8px">
+    <span class="chip chip-risk">大额 · 强制人工</span><b>6/25 收款 ¥520,000</b>
+    <span class="muted" style="font-size:12px">对方：未知汇入 · 无发票 · 无摘要说明</span>
+    <span class="chip chip-agent" style="margin-left:auto">Agent 已挂起</span>
+  </div>
+  <div class="callout risk" style="margin-top:12px"><span class="ci">⚠</span>
+    <div>金额超大额阈值（¥50,000）且无对应发票/说明，<b>无法判断为收入、借款还是预收款</b>。Agent 已停止判断并生成客户问询。</div></div>
+  <div style="display:flex;gap:8px;margin-top:12px">
+    <button class="btn btn-primary btn-sm" onclick="toast('已发送客户问询：请说明该笔 52 万款项性质')">◈ 发送客户问询</button>
+    <button class="btn btn-sm" onclick="toast('已指派主管复核')">指派主管</button>
+    <button class="btn btn-sm" onclick="go('voucher')">人工定夺科目</button>
+  </div>
+</div>
+
+<div class="exc-item rk">
+  <div style="display:flex;align-items:center;gap:8px">
+    <span class="chip chip-risk">金额冲突 · 强制人工</span><b>发票 No.77420 ¥10,000 vs 流水 ¥9,000</b>
+    <span class="chip chip-agent" style="margin-left:auto">Agent 给候选</span>
+  </div>
+  <div class="callout risk" style="margin-top:12px"><span class="ci">⚠</span>
+    <div>发票与流水差额 <b>¥1,000</b>。可能为部分付款 / 折扣 / 发票开错，需人工确认后决定分录。</div></div>
+  <div style="display:flex;gap:8px;margin-top:12px">
+    <button class="btn btn-sm" onclick="toast('已按“部分付款”处理，剩余挂应付账款')">按部分付款</button>
+    <button class="btn btn-sm" onclick="toast('已发送客户问询：核实差额原因')">◈ 问询客户</button>
+    <button class="btn btn-sm btn-danger" onclick="toast('已驳回该发票，待重开')">驳回发票</button>
+  </div>
+</div>
+
+<div class="exc-item wn">
+  <div style="display:flex;align-items:center;gap:8px">
+    <span class="chip chip-warn">匹配失败</span><b>餐饮费 ¥800 · 无对应银行流水</b>
+    <span class="chip chip-agent" style="margin-left:auto">Agent 建议</span>
+  </div>
+  <div class="callout agent" style="margin-top:12px"><span class="ci">✦</span>
+    <div>无对应流水，可能为<b>现金支付</b>。建议：借 管理费用—业务招待费 800 / 贷 库存现金 800（依据：该客户历史餐费均计业务招待费）。</div></div>
+  <div style="display:flex;gap:8px;margin-top:12px">
+    <button class="btn btn-primary btn-sm" onclick="toast('已采纳建议（现金支付）并入账')">采纳建议</button>
+    <button class="btn btn-sm" onclick="toast('已问询客户：是否现金支付')">◈ 问询客户</button>
+  </div>
+</div>
+
+<div class="exc-item wn">
+  <div style="display:flex;align-items:center;gap:8px">
+    <span class="chip chip-warn">重复资料</span><b>发票 No.03312 · 与已入账资料重复</b>
+    <span class="chip chip-agent" style="margin-left:auto">Agent 已标记</span>
+  </div>
+  <div class="callout agent" style="margin-top:12px"><span class="ci">✦</span>
+    <div>该发票在 5 月已入账（记-0155）。建议忽略本次重复上传，避免重复入账。</div></div>
+  <div style="display:flex;gap:8px;margin-top:12px">
+    <button class="btn btn-primary btn-sm" onclick="toast('已忽略重复项')">忽略重复</button>
+    <button class="btn btn-sm" onclick="go('log')">查看原凭证</button>
+  </div>
+</div>`;
+
+/* ---------- 7. 批量审核 ---------- */
+V.batch = `
+<div class="callout agent" style="margin-bottom:16px"><span class="ci">✦</span>
+  <div>以下 <b>31 张高置信凭证</b>均已通过借贷校验、未触发风险规则。你可逐条核对，也可全选后<b>一键确认入账</b>。</div></div>
+
+<div class="tbl-wrap">
+  <div class="tbl-head">
+    <input type="checkbox" class="chk" id="selAll" onclick="toggleAll(this)">
+    <h3 style="margin-left:10px">高置信待确认凭证 <span class="acct-tag">星辰科技 · 6月</span></h3>
+    <div style="margin-left:auto;display:flex;gap:8px">
+      <button class="btn btn-sm" onclick="toast('已按科目分组批量修改')">批量改科目</button>
+      <button class="btn btn-sm btn-danger" onclick="toast('已批量驳回所选')">批量驳回</button>
+    </div>
+  </div>
+  <table>
+    <thead><tr>
+      <th style="width:34px"></th><th>凭证号</th><th>摘要</th><th>借方科目</th><th style="text-align:right">金额</th><th>置信度</th><th>来源</th>
+    </tr></thead>
+    <tbody id="batchBody">
+      <tr><td><input type="checkbox" class="chk bx" checked></td><td class="num">记-0207</td><td>收到软件服务款</td><td>银行存款</td><td class="num" style="text-align:right">53,000.00</td><td><span class="chip chip-ok"><span class="conf">96%</span></span></td><td><span class="chip chip-agent">Agent</span></td></tr>
+      <tr><td><input type="checkbox" class="chk bx" checked></td><td class="num">记-0209</td><td>支付6月房租</td><td>管理费用—租赁费</td><td class="num" style="text-align:right">18,000.00</td><td><span class="chip chip-ok"><span class="conf">94%</span></span></td><td><span class="chip chip-agent">Agent</span></td></tr>
+      <tr><td><input type="checkbox" class="chk bx" checked></td><td class="num">记-0210</td><td>支付电费</td><td>管理费用—水电费</td><td class="num" style="text-align:right">3,240.00</td><td><span class="chip chip-ok"><span class="conf">97%</span></span></td><td><span class="chip chip-agent">Agent</span></td></tr>
+      <tr><td><input type="checkbox" class="chk bx" checked></td><td class="num">记-0211</td><td>收到咨询服务款</td><td>银行存款</td><td class="num" style="text-align:right">26,500.00</td><td><span class="chip chip-ok"><span class="conf">95%</span></span></td><td><span class="chip chip-agent">Agent</span></td></tr>
+      <tr><td><input type="checkbox" class="chk bx" checked></td><td class="num">记-0212</td><td>采购办公用品</td><td>管理费用—办公费</td><td class="num" style="text-align:right">1,180.00</td><td><span class="chip chip-ok"><span class="conf">93%</span></span></td><td><span class="chip chip-agent">Agent</span></td></tr>
+      <tr><td><input type="checkbox" class="chk bx" checked></td><td class="num">记-0213</td><td>支付网络服务费</td><td>管理费用—通讯费</td><td class="num" style="text-align:right">899.00</td><td><span class="chip chip-ok"><span class="conf">96%</span></span></td><td><span class="chip chip-agent">Agent</span></td></tr>
+      <tr><td><input type="checkbox" class="chk bx" checked></td><td class="num">记-0214</td><td>银行手续费</td><td>财务费用—手续费</td><td class="num" style="text-align:right">45.00</td><td><span class="chip chip-ok"><span class="conf">99%</span></span></td><td><span class="chip chip-agent">Agent</span></td></tr>
+    </tbody>
+  </table>
+</div>
+
+<div class="batch-bar">
+  <span>已选 <b id="selCount">7</b> / 31 张 · 合计 <b class="num">¥102,864.00</b></span>
+  <label style="display:flex;align-items:center;gap:6px;margin-left:8px;font-size:12.5px"><input type="checkbox" class="chk"> 记住修正为规则</label>
+  <div style="margin-left:auto;display:flex;gap:8px">
+    <button class="btn btn-sm btn-ghost" style="color:#fff" onclick="go('exec')">返回</button>
+    <button class="btn btn-sm" style="background:#fff;color:var(--human)" onclick="toast('✓ 已确认所选凭证并入账 · 全程留痕')">✓ 一键确认入账</button>
+  </div>
+</div>`;
+
+/* ---------- 8. 结果与日志 ---------- */
+V.log = `
+<div class="stats" style="grid-template-columns:repeat(4,1fr)">
+  <div class="stat"><div class="k">本期凭证</div><div class="v">42</div><div class="s muted">已入账 38 · 挂起 4</div></div>
+  <div class="stat"><div class="k">自动通过率</div><div class="v up">74%</div><div class="s up">较上月 ▲ 6%</div></div>
+  <div class="stat"><div class="k">人工修改率</div><div class="v">11%</div><div class="s down">较上月 ▼ 3%</div></div>
+  <div class="stat"><div class="k">处理耗时</div><div class="v">26<span style="font-size:14px">分</span></div><div class="s muted">较纯人工省 ~4 小时</div></div>
+</div>
+
+<div class="row" style="gap:16px;align-items:start;margin-top:8px">
+  <div class="card card-pad" style="flex:1.3">
+    <div class="section-title" style="margin-top:0">操作记录 · 全程留痕 <span class="acct-tag">记-0207</span></div>
+    <div class="tl">
+      <div class="tl-item"><div class="tl-dot tl-agent"></div><div class="tt">06-30 14:02:11 · Agent</div>
+        <div class="tc"><b>OCR 识别</b>发票 No.20615，提取金额 ¥53,000 / 税率 6%</div></div>
+      <div class="tl-item"><div class="tl-dot tl-agent"></div><div class="tt">06-30 14:02:48 · Agent</div>
+        <div class="tc"><b>匹配</b>到 6/15 收款流水 ¥53,000，置信度 96%</div></div>
+      <div class="tl-item"><div class="tl-dot tl-agent"></div><div class="tt">06-30 14:03:15 · Agent</div>
+        <div class="tc"><b>推荐科目</b>主营业务收入，生成凭证草稿（依据：品名+金额+历史8笔）</div></div>
+      <div class="tl-item"><div class="tl-dot tl-human"></div><div class="tt">06-30 15:20:33 · 会计 李敏</div>
+        <div class="tc"><b>人工确认</b>凭证草稿无误，确认入账</div></div>
+      <div class="tl-item"><div class="tl-dot tl-sys"></div><div class="tt">06-30 15:20:34 · 系统</div>
+        <div class="tc">凭证 记-0207 <b>正式入账</b>，版本 v1（不可篡改）</div></div>
+    </div>
+    <div class="callout info" style="margin-top:8px"><span class="ci">◷</span>
+      <div><b>出错可回溯：</b>任一凭证都能反查 Agent 当时看到的资料、依据、置信度，以及人工是否修改，从而定位是「识别错 / 规则错 / 审核漏」。</div></div>
+  </div>
+
+  <div class="card card-pad" style="flex:1">
+    <div class="section-title" style="margin-top:0">📈 信任曲线</div>
+    <div class="muted" style="font-size:12px;margin-bottom:14px">会计对 Agent 的一键确认占比逐月上升，结果推翻率下降——信任可度量。</div>
+    <svg viewBox="0 0 300 160" style="width:100%">
+      <line x1="30" y1="10" x2="30" y2="130" stroke="#E4E7EC"/>
+      <line x1="30" y1="130" x2="290" y2="130" stroke="#E4E7EC"/>
+      <polyline points="30,110 95,92 160,70 225,52 290,38" fill="none" stroke="#7C3AED" stroke-width="2.5"/>
+      <polyline points="30,60 95,72 160,90 225,104 290,116" fill="none" stroke="#B42318" stroke-width="2" stroke-dasharray="4 3"/>
+      <circle cx="290" cy="38" r="3.5" fill="#7C3AED"/><circle cx="290" cy="116" r="3.5" fill="#B42318"/>
+      <text x="35" y="24" font-size="9" fill="#7C3AED">一键确认占比 ↑</text>
+      <text x="35" y="150" font-size="9" fill="#B42318">结果推翻率 ↓</text>
+      <text x="26" y="145" font-size="8" fill="#98A2B3">3月</text>
+      <text x="278" y="145" font-size="8" fill="#98A2B3">7月</text>
+    </svg>
+    <div class="evi-row" style="margin-top:10px"><span class="l">同类错误重复率</span><b class="num" style="color:var(--ok)">↓ 2.1%</b></div>
+    <div class="evi-row"><span class="l">科目推荐采纳率</span><b class="num" style="color:var(--ok)">89%</b></div>
+    <div class="evi-row"><span class="l">审计发现问题</span><b class="num" style="color:var(--ok)">0</b></div>
+  </div>
+</div>
+
+<div style="margin-top:16px;display:flex;gap:8px">
+  <button class="btn btn-primary" onclick="go('workbench')">返回工作台</button>
+  <button class="btn" onclick="toast('已导出本期记账工作底稿（含证据链）')">导出工作底稿</button>
+</div>`;
+
+/* ============ ROUTER ============ */
+const titles={workbench:'账套工作台',task:'记账任务',exec:'Agent 执行过程',match:'识别与匹配',voucher:'凭证草稿与 AI 依据',exception:'异常 / 待人工队列',batch:'批量审核',log:'结果与操作记录'};
+const crumbs={workbench:'账套工作台',task:'记账任务 › 新建/查看',exec:'星辰科技 › <b>Agent 执行</b>',match:'星辰科技 › <b>识别与匹配</b>',voucher:'星辰科技 › <b>凭证草稿</b>',exception:'星辰科技 › <b>异常队列</b>',batch:'星辰科技 › <b>批量审核</b>',log:'星辰科技 › <b>结果与日志</b>'};
+function go(v){
+  document.getElementById('page').innerHTML='<div class="view active">'+V[v]+'</div>';
+  document.getElementById('pageTitle').textContent=titles[v];
+  document.getElementById('crumb').innerHTML=crumbs[v];
+  document.querySelectorAll('.nav-item').forEach(n=>n.classList.toggle('active',n.dataset.view===v));
+  document.querySelector('.main').scrollTo(0,0);
+}
+document.querySelectorAll('.nav-item').forEach(n=>n.addEventListener('click',()=>go(n.dataset.view)));
+
+/* interactions */
+let toastTimer;
+function toast(msg){
+  const t=document.getElementById('toast');t.innerHTML='<span>✓</span>'+msg;t.classList.add('show');
+  clearTimeout(toastTimer);toastTimer=setTimeout(()=>t.classList.remove('show'),2600);
+}
+function toggleAll(el){document.querySelectorAll('.bx').forEach(c=>c.checked=el.checked);updateCount();}
+function updateCount(){const n=document.querySelectorAll('.bx:checked').length;const c=document.getElementById('selCount');if(c)c.textContent=n;}
+document.addEventListener('change',e=>{if(e.target.classList.contains('bx'))updateCount();});
+
+/* init */
+go('workbench');
+</script>
